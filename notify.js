@@ -11,9 +11,12 @@ try{const raw=process.env.FIREBASE_SERVICE_ACCOUNT||'';console.log('Segreto: car
  try{require('crypto').createPrivateKey(pk);console.log('Chiave privata: valida')}catch(e){console.log('ATTENZIONE: la chiave privata è danneggiata o incompleta ('+e.message+')')}}
 catch(e){console.log('ATTENZIONE: il segreto FIREBASE_SERVICE_ACCOUNT non è un JSON valido:',e.message)}
 admin.initializeApp({credential:admin.credential.cert(loadSA(process.env.FIREBASE_SERVICE_ACCOUNT))});
-const db=admin.firestore(),hr=new Date().getHours();
+const db=admin.firestore(),hr=new Date().getHours(),offCache={};
+const offOf=async uid=>{if(offCache[uid])return offCache[uid];let r=[];try{const d=await db.collection('users').doc(uid).get();if(d.exists)r=d.data().off||[]}catch{}offCache[uid]=r;return r};
 if((hr<7||hr>=22)&&!process.env.FORCE&&!process.env.TEST){console.log('Fuori orario: nessun invio');process.exit(0)}
 const days=d=>Math.ceil((new Date(d.length>10?d:d+'T00:00')-Date.now())/864e5);
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const nextOcc=d=>{const[,m,dd]=d.slice(0,10).split('-').map(Number),now=new Date(),mk=Y=>{const x=new Date(Y,m-1,dd);return m===2&&dd===29&&x.getMonth()!==1?new Date(Y,1,28):x},t0=new Date(now.getFullYear(),now.getMonth(),now.getDate());let c=mk(now.getFullYear());if(c<t0)c=mk(now.getFullYear()+1);return iso(c)};
 const fmt=d=>new Date(d.length>10?d:d+'T12:00').toLocaleDateString('it-IT',{day:'numeric',month:'short',year:'numeric'});
 const STD={salute:'🩺',manut:'🛠️',giar:'🌿',gar:'🧰'};
 const secB=i=>i.sec||(i.k==='Vaccino'?'vaccini':i.k==='Visita pediatrica'?'visite':'scuola');
@@ -28,15 +31,18 @@ const secB=i=>i.sec||(i.k==='Vaccino'?'vaccini':i.k==='Visita pediatrica'?'visit
   if(ts.empty&&!mail)continue;
   const items=is.docs.map(d=>({id:d.id,...d.data()})),hid=(cs.data()||{}).hidden||[],sent=ss.exists?ss.data():{},out=[];
   const veh=Object.fromEntries(items.filter(i=>i.m==='veic').map(v=>[v.id,v.t]));
-  const add=(k,title,body)=>{if(!sent[k]){sent[k]=1;out.push({title,body,k})}};
-  const dl=(i,t,w,per=7)=>{const n=days(i.d);if(n===null)return;
+  let cm='';const add=(k,title,body)=>{if(!sent[k]){sent[k]=1;out.push({title,body,k,m:cm})}};
+  const dl=(i,t,w,per=7,th=[5,15,30])=>{const n=days(i.d);if(n===null)return;
    const b=n<0?(w?'⚠️ Scaduto da '+(-n)+' giorni: aggiorna la scadenza':'⚠️ È scaduto!'):n===0?'⏰ Scade oggi!':'Scade tra '+n+' giorni ('+fmt(i.d)+')';
    if(w){if(n>w)return;add(i.id+':'+i.d+':'+(n===0?'z':Math.floor((w-n)/per)),t,b)}
-   else{if(n>30)return;add(i.id+':'+i.d+':'+(n<=0?0:n<=5?5:n<=15?15:30),t,b)}};
+   else{if(n>th[th.length-1])return;add(i.id+':'+i.d+':'+(n<=0?0:th.find(x=>n<=x)),t,b)}};
   for(const i of items){
    if(i.done||!i.d||hid.includes(i.m==='vsc'?'veic':i.m))continue;
+   cm=i.m==='vsc'?'veic':i.m;
    if(i.m==='doc')dl(i,'🪪 '+i.k+(i.who?' · '+i.who:''),180,30);
    else if(i.m==='vsc')dl(i,'🚗 '+(veh[i.veh]?veh[i.veh]+' · ':'')+i.k,30);
+   else if(i.m==='comp'){const no=nextOcc(i.d),n=days(no);if(n!==null&&n<=7){const age=(!i.noyr&&/^\d{4}/.test(i.d))?(+no.slice(0,4)-(+i.d.slice(0,4))):0;add(i.id+':'+no+':'+(n<=0?0:n<=1?1:7),'🎂 '+(i.t||'')+(age>0?' · '+age+' anni':''),n===0?'🎉 Oggi!':n===1?'Domani!':'Tra '+n+' giorni ('+fmt(no)+')')}}
+   else if(i.m==='disp')dl(i,'🥫 '+(i.t||'Prodotto'),0,7,[3,7]);
    else if(STD[i.m])dl(i,STD[i.m]+' '+(i.t||i.k||i.who),0);
    else if(i.m==='bimbi'){const t='🧒 '+(i.t||i.k||'')+(i.who?' · '+i.who:'');
     if(secB(i)==='vaccini')dl(i,'💉 '+(i.t||'Vaccino')+(i.who?' · '+i.who:''),90,14);
@@ -51,10 +57,9 @@ const secB=i=>i.sec||(i.k==='Vaccino'?'vaccini':i.k==='Visita pediatrica'?'visit
   const ids=new Set(items.map(i=>i.id));for(const k of Object.keys(sent))if(!ids.has(k.split(':')[0]))delete sent[k];
   if(out.length){
    let ok=false;
-   if(mail){try{const ms=await f.collection('members').listDocuments(),us=await admin.auth().getUsers(ms.map(d=>({uid:d.id}))),bcc=us.users.map(u=>u.email).filter(Boolean);
-     if(bcc.length){await mail.sendMail({from:'Casa Nostra <'+process.env.GMAIL_USER+'>',to:process.env.GMAIL_USER,bcc:bcc.join(','),subject:'🏠 Casa Nostra: '+out.length+(out.length===1?' promemoria':' promemoria'),text:out.map(o=>o.title+'\n   '+o.body).join('\n\n')+'\n\n— Casa Nostra'});ok=true;console.log('Email inviata a',bcc.length)}}catch(e){console.log('Errore email',e.message)}}
-   const toks=ts.docs.map(d=>({ref:d.ref,token:d.data().token}));
-   for(const o of out)for(const t of toks){try{await admin.messaging().send({token:t.token,data:{title:o.title,body:o.body,tag:o.k},webpush:{headers:{Urgency:'high',TTL:'86400'}}});ok=true;console.log('Inviata:',o.title)}catch(e){console.log('Errore invio',e.code);if(/not-registered|invalid-argument|invalid-registration/.test(e.code||''))await t.ref.delete().catch(()=>{})}}
+   if(mail){try{const ms=await f.collection('members').listDocuments(),us=await admin.auth().getUsers(ms.map(d=>({uid:d.id})));let sn=0;for(const u of us.users){if(!u.email)continue;const off=await offOf(u.uid),mine=out.filter(o=>!off.includes(o.m));if(!mine.length)continue;await mail.sendMail({from:'Casa Nostra <'+process.env.GMAIL_USER+'>',to:u.email,subject:'🏠 Casa Nostra: '+mine.length+' promemoria',text:mine.map(o=>o.title+'\n   '+o.body).join('\n\n')+'\n\n— Casa Nostra'});sn++}if(sn){ok=true;console.log('Email inviate a',sn,'persone')}}catch(e){console.log('Errore email',e.message)}}
+   const toks=[];for(const d of ts.docs){const u=d.data().uid;toks.push({ref:d.ref,token:d.data().token,off:u?await offOf(u):[]})}
+   for(const o of out)for(const t of toks){if(t.off.includes(o.m))continue;try{await admin.messaging().send({token:t.token,data:{title:o.title,body:o.body,tag:o.k},webpush:{headers:{Urgency:'high',TTL:'86400'}}});ok=true;console.log('Inviata:',o.title)}catch(e){console.log('Errore invio',e.code);if(/not-registered|invalid-argument|invalid-registration/.test(e.code||''))await t.ref.delete().catch(()=>{})}}
    if(!ok)out.forEach(o=>delete sent[o.k]);
   }
   await f.collection('cfg').doc('sent').set(sent);
