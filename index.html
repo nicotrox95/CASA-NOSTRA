@@ -145,7 +145,6 @@ function uiModal({title,text,inputPlaceholder,confirmText='Conferma',cancelText=
   });
 }
 
-// Sposta tutte le attività non completate di un giorno al giorno successivo
 async function moveUndoneTodos(fromDay){
   const toDay=nextDayOf(fromDay);
   const undone=S.items.filter(x=>x.m==='todo'&&!x.done&&(x.day||'Lunedì')===fromDay);
@@ -156,7 +155,6 @@ async function moveUndoneTodos(fromDay){
   render();
 }
 
-// Controllo fine giornata (dalle 20:00 in poi, 1 volta per sera per dispositivo)
 async function checkEndOfDayRollover(){
   if(!S.code||S.rolloverPrompted)return;
   const now=new Date();
@@ -243,21 +241,11 @@ function render(){
 const vname=i=>{const v=S.items.find(x=>x.id===i.veh);return(v?v.t+' · ':'')+i.k};
 
 function home(){
-  const up=[];
-  en().forEach(m=>{
-    if(!m.date||m.nodue)return;
-    S.items.filter(i=>i.m===m.id&&!i.done&&i.d).forEach(i=>up.push({m,i,n:days(i.d)}));
-  });
-  if(!S.cfg.hidden.includes('veic')){
-    S.items.filter(i=>i.m==='vsc'&&i.d).forEach(i=>up.push({m:mod('veic'),i,n:days(i.d),t:vname(i)}));
-  }
-  const u=up.filter(x=>x.n<=30).sort((a,b)=>a.n-b.n).slice(0,8);
   const iosHint=isIOS&&!isStandalone?`<div class="card" style="display:block"><div class="t">📲 Installa su iPhone/iPad per ricevere notifiche</div><div class="sub">Tocca <b>Condividi</b> in basso su Safari e poi <b>"Aggiungi alla schermata Home"</b>. Su iOS le notifiche web funzionano solo dall'app aggiunta a Home.</div></div>`:'';
   const notifBanner=('Notification'in window&&Notification.permission==='default')?`<div class="card"><div class="m">🔔 Attiva i promemoria per scadenze ed eventi</div><button class="btn" data-a="notif">Attiva</button></div>`:'';
 
   $.innerHTML=`<div class="top"><div><h1>🏠 Casa Nostra</h1><div class="sub">Il vostro hub di famiglia</div></div><button class="ic" data-a="go" data-v="set">⚙️</button></div>
   ${iosHint}${notifBanner}
-  ${u.length?'<h2>In arrivo (prossimi 30 gg)</h2>'+u.map(({m,i,t})=>`<div class="card" data-a="go" data-v="${m.id}" style="cursor:pointer"><span style="font-size:22px">${m.i}</span><div class="m"><div class="t">${esc(t||i.t||i.k||i.who)}</div>${chipDue(i.d)}<span class="chip">${esc(fmt(i.d))}</span></div></div>`).join(''):''}
   <h2>Le vostre schede</h2>
   <div class="grid">${en().map(m=>{
     const c=S.items.filter(i=>i.m===m.id&&!(m.chk&&i.done)).length;
@@ -316,7 +304,6 @@ function modView(m){
   $.innerHTML=head(m)+wb+ex+formH(m,m.f)+(its.map(i=>`<div class="card">${m.chk?`<input type="checkbox" ${i.done?'checked':''} data-a="tg" data-id="${i.id}">`:''}<div class="m"><div class="t ${i.done?'d':''}">${esc(i[m.f[0][0]])}</div>${m.f.slice(1).map(([k])=>i[k]?`<span class="chip">${k==='d'?esc(fmt(i[k])):k==='amt'?esc(i[k])+' €':esc(i[k])}</span>`:'').join('')}${m.date&&!m.nodue&&!i.done?chipDue(i.d):''}</div>${actBtns(i.id)}</div>`).join('')||'<p class="empty">Ancora nulla. Tocca ＋</p>');
 }
 
-// MODULO: Cose da fare suddivise per giorni della settimana + spostamento a giorno successivo
 function todoWeek(m,its){
   const cur=its.filter(i=>(i.day||'Lunedì')===S.day).sort((a,b)=>!!a.done-!!b.done||(a.at||0)-(b.at||0));
   const undoneCount=cur.filter(i=>!i.done).length;
