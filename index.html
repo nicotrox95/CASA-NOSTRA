@@ -24,9 +24,13 @@ button,input,select,textarea{font:inherit;color:inherit;font-size:16px}
 .btn.r{background:none;color:var(--er);padding:6px 8px}
 .btn.e{background:none;color:var(--mu);padding:6px 8px}
 .ic{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:8px 12px;cursor:pointer;touch-action:manipulation}
+.ic.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-.tile{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;text-align:left;cursor:pointer;touch-action:manipulation}
+.tile{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;text-align:left;cursor:pointer;touch-action:manipulation;position:relative}
 .tile span{font-size:26px}.tile b{display:block;font-size:15px}.tile small{color:var(--mu)}
+.tile.arr{border-style:dashed;border-color:var(--ac)}
+.mv-bar{display:flex;gap:6px;margin-top:8px;justify-content:flex-end}
+.mv-btn{background:var(--ac2);color:var(--ac);border:0;border-radius:8px;padding:4px 10px;font-size:14px;font-weight:700;cursor:pointer;touch-action:manipulation}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px 14px;margin-bottom:8px;display:flex;gap:10px;align-items:center}
 .card .m{flex:1;min-width:0}
 .t{font-weight:600;overflow-wrap:anywhere}.t.d{text-decoration:line-through;color:var(--mu)}
@@ -111,8 +115,15 @@ const MODS=[
 ];
 
 const VSC=['Bollo','Assicurazione','Revisione','Tagliando','Inversione gomme'];
-const S={view:'home',items:[],cfg:{hidden:[],budget:0},code:null,u:null,form:false,editId:null,veh:null,tab:'Tradizionale',lst:'Spesa',day:DAYS[TODAY_IDX],whoFilter:'',logo:null,cat:null,fcmToken:null,rolloverPrompted:false};
-const $=document.getElementById('app'),mod=id=>MODS.find(m=>m.id===id),en=()=>MODS.filter(m=>!S.cfg.hidden.includes(m.id));
+const S={view:'home',items:[],cfg:{hidden:[],budget:0,order:[]},code:null,u:null,form:false,editId:null,veh:null,tab:'Tradizionale',lst:'Spesa',day:DAYS[TODAY_IDX],whoFilter:'',logo:null,cat:null,fcmToken:null,rolloverPrompted:false,arrange:false};
+const $=document.getElementById('app'),mod=id=>MODS.find(m=>m.id===id);
+const orderedMods=()=>{
+  const base=MODS.map(m=>m.id);
+  const ord=(Array.isArray(S.cfg.order)?S.cfg.order:[]);
+  const ids=[...ord.filter(id=>base.includes(id)),...base.filter(id=>!ord.includes(id))];
+  return ids.map(id=>mod(id)).filter(Boolean);
+};
+const en=()=>orderedMods().filter(m=>!S.cfg.hidden.includes(m.id));
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fam=()=>'families/'+S.code,col=()=>collection(db,fam()+'/items'),nid=()=>'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const days=d=>d?Math.ceil((new Date(d.length>10?d:d+'T00:00')-Date.now())/864e5):null;
@@ -210,7 +221,7 @@ onAuthStateChanged(auth,async u=>{
 function start(){
   unsubs.push(
     onSnapshot(col(),s=>{S.items=s.docs.map(d=>({id:d.id,...d.data()}));render();checkNotifs();checkEndOfDayRollover()}),
-    onSnapshot(doc(db,fam()+'/cfg/main'),s=>{if(s.exists())S.cfg={hidden:[],budget:0,...s.data()};render()})
+    onSnapshot(doc(db,fam()+'/cfg/main'),s=>{if(s.exists())S.cfg={hidden:[],budget:0,order:[],...s.data()};render()})
   );
   registerPushToken();
   render();
@@ -223,7 +234,7 @@ async function join(c,create){
   if(create){await setDoc(doc(db,'families/'+c),{owner:S.u.uid,created:Date.now()})}
   else if(!(await getDoc(doc(db,'families/'+c))).exists()){S.code=null;throw Error('Codice non trovato')}
   await setDoc(doc(db,fam()+'/members/'+S.u.uid),{at:Date.now()});
-  await setDoc(doc(db,fam()+'/cfg/main'),{hidden:[],budget:0},{merge:true}).catch(()=>{});
+  await setDoc(doc(db,fam()+'/cfg/main'),{hidden:[],budget:0,order:[]},{merge:true}).catch(()=>{});
   await setDoc(doc(db,'users/'+S.u.uid),{code:c},{merge:true});
   start();
 }
@@ -243,12 +254,25 @@ const vname=i=>{const v=S.items.find(x=>x.id===i.veh);return(v?v.t+' · ':'')+i.
 function home(){
   const iosHint=isIOS&&!isStandalone?`<div class="card" style="display:block"><div class="t">📲 Installa su iPhone/iPad per ricevere notifiche</div><div class="sub">Tocca <b>Condividi</b> in basso su Safari e poi <b>"Aggiungi alla schermata Home"</b>. Su iOS le notifiche web funzionano solo dall'app aggiunta a Home.</div></div>`:'';
   const notifBanner=('Notification'in window&&Notification.permission==='default')?`<div class="card"><div class="m">🔔 Attiva i promemoria per scadenze ed eventi</div><button class="btn" data-a="notif">Attiva</button></div>`:'';
+  const list=en();
 
-  $.innerHTML=`<div class="top"><div><h1>🏠 Casa Nostra</h1><div class="sub">Il vostro hub di famiglia</div></div><button class="ic" data-a="go" data-v="set">⚙️</button></div>
+  $.innerHTML=`<div class="top">
+    <div><h1>🏠 Casa Nostra</h1><div class="sub">${S.arrange?'Tocca le frecce per riordinare le schede':'Il vostro hub di famiglia'}</div></div>
+    <div style="display:flex;gap:6px">
+      <button class="ic ${S.arrange?'on':''}" data-a="arr" title="Sposta schede">${S.arrange?'✓ Fine':'↕️'}</button>
+      <button class="ic" data-a="go" data-v="set">⚙️</button>
+    </div>
+  </div>
   ${iosHint}${notifBanner}
   <h2>Le vostre schede</h2>
-  <div class="grid">${en().map(m=>{
+  <div class="grid">${list.map((m,idx)=>{
     const c=S.items.filter(i=>i.m===m.id&&!(m.chk&&i.done)).length;
+    if(S.arrange){
+      return`<div class="tile arr"><span>${m.i}</span><b>${m.n}</b><small>${c} ${c===1?'voce':'voci'}</small><div class="mv-bar">
+        ${idx>0?`<button type="button" class="mv-btn" data-a="mvmod" data-id="${m.id}" data-dir="-1" aria-label="Sposta indietro">←</button>`:''}
+        ${idx<list.length-1?`<button type="button" class="mv-btn" data-a="mvmod" data-id="${m.id}" data-dir="1" aria-label="Sposta avanti">→</button>`:''}
+      </div></div>`;
+    }
     return`<button class="tile" data-a="go" data-v="${m.id}"><span>${m.i}</span><b>${m.n}</b><small>${c} ${c===1?'voce':'voci'}</small></button>`;
   }).join('')}</div>`;
 }
@@ -380,7 +404,7 @@ function settings(){
     <button class="btn g" data-a="ics">📆 Esporta scadenze nel Calendario (.ics)</button>
   </div>
   <h2>Schede visibili</h2>
-  <div class="card" style="display:block;padding:4px 14px">${MODS.map(m=>`<div class="sw"><span>${m.i} ${m.n}</span><input type="checkbox" data-a="vis" data-id="${m.id}" ${S.cfg.hidden.includes(m.id)?'':'checked'}></div>`).join('')}</div>
+  <div class="card" style="display:block;padding:4px 14px">${orderedMods().map(m=>`<div class="sw"><span>${m.i} ${m.n}</span><input type="checkbox" data-a="vis" data-id="${m.id}" ${S.cfg.hidden.includes(m.id)?'':'checked'}></div>`).join('')}</div>
   <button class="btn g" style="width:100%;margin-top:12px" data-a="leave">Esci dalla famiglia</button>
   <button class="btn g" style="width:100%;margin-top:8px" data-a="out">Disconnetti account</button>`;
 }
@@ -440,6 +464,20 @@ function ics(){
 }
 
 const A={
+  arr(){S.arrange=!S.arrange;render()},
+  async mvmod(t){
+    const dir=+t.dataset.dir,id=t.dataset.id;
+    const list=en().map(m=>m.id);
+    const i=list.indexOf(id),j=i+dir;
+    if(i<0||j<0||j>=list.length)return;
+    [list[i],list[j]]=[list[j],list[i]];
+    const full=orderedMods().map(m=>m.id);
+    let k=0;
+    const nextOrder=full.map(x=>S.cfg.hidden.includes(x)?x:list[k++]);
+    S.cfg={...S.cfg,order:nextOrder};
+    render();
+    await setDoc(doc(db,fam()+'/cfg/main'),{...S.cfg,order:nextOrder});
+  },
   async notif(){
     const r=await Notification.requestPermission();
     if(r==='granted'){await registerPushToken();await checkNotifs()}
@@ -453,7 +491,7 @@ const A={
   out(){signOut(auth)},
   new(){join(gen(),true)},
   async join(){try{const c=jc.value.trim().toUpperCase();if(c.length!==8)throw Error('Il codice ha 8 caratteri');await join(c)}catch(e){er.textContent=e.message.includes('permission')?'Codice non valido.':e.message}},
-  go(t){S.view=t.dataset.v;S.form=false;S.editId=null;S.whoFilter='';render();scrollTo(0,0)},
+  go(t){if(S.arrange)return;S.view=t.dataset.v;S.form=false;S.editId=null;S.whoFilter='';render();scrollTo(0,0)},
   add(){S.form=!S.form;S.editId=null;S.logo=null;render()},
   ed(t){S.editId=t.dataset.id;S.form=true;S.logo=null;render();scrollTo(0,0)},
   async del(t){
