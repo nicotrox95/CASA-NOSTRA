@@ -3,12 +3,8 @@ const mail=process.env.GMAIL_USER&&process.env.GMAIL_APP_PASSWORD?require('nodem
 const admin=require('firebase-admin');
 const fixKey=k=>{const t=String(k).replace(/\\[nr]/g,'\n'),m=t.match(/BEGIN[ A-Z]*PRIVATE KEY[^A-Za-z0-9+\/=]*([\s\S]*?)[^A-Za-z0-9+\/=]*END[ A-Z]*PRIVATE KEY/);if(!m)return k;const body=m[1].replace(/[^A-Za-z0-9+\/=]/g,'');return '-----BEGIN PRIVATE KEY-----\n'+body.match(/.{1,64}/g).join('\n')+'\n-----END PRIVATE KEY-----\n'};
 const loadSA=raw=>{let sa;try{sa=JSON.parse(raw)}catch(e){const fixed=raw.replace(/("private_key"\s*:\s*")([\s\S]*?)("\s*,\s*"client_email")/,(m,x,y,z)=>x+y.replace(/\r?\n/g,'\\n')+z);sa=JSON.parse(fixed)}if(sa.private_key)sa.private_key=fixKey(sa.private_key);return sa};
-console.log('notify.js versione 3');
-try{const raw=process.env.FIREBASE_SERVICE_ACCOUNT||'';console.log('Segreto: caratteri',raw.length,'| righe',raw.split('\n').length,'| inizia con',JSON.stringify(raw.slice(0,22)),'| finisce con',JSON.stringify(raw.slice(-3)));
- const sa=loadSA(raw),pk=sa.private_key||'',body=pk.replace(/-----[A-Z ]+-----|\s/g,'');
- console.log('Campi trovati:',Object.keys(sa).join(', '));
- console.log('Chiave: lunghezza',body.length,'(attesa circa 1624) | inizio:',/^[-A-Z ]+$/.test(pk.slice(0,27))?JSON.stringify(pk.slice(0,27)):'(non è un\'intestazione)','| fine:',/END PRIVATE KEY/.test(pk.slice(-30))?JSON.stringify(pk.slice(-30)):'(non è una chiusura)','| caratteri non validi:',(pk.replace(/-----[A-Z ]+-----/g,'').match(/[^A-Za-z0-9+\/=\s]/g)||[]).length);
- try{require('crypto').createPrivateKey(pk);console.log('Chiave privata: valida')}catch(e){console.log('ATTENZIONE: la chiave privata è danneggiata o incompleta ('+e.message+')')}}
+console.log('notify.js versione 4');
+try{const sa=loadSA(process.env.FIREBASE_SERVICE_ACCOUNT||'');try{require('crypto').createPrivateKey(sa.private_key||'');console.log('Chiave privata: valida')}catch(e){console.log('ATTENZIONE: la chiave privata è danneggiata o incompleta ('+e.message+')')}}
 catch(e){console.log('ATTENZIONE: il segreto FIREBASE_SERVICE_ACCOUNT non è un JSON valido:',e.message)}
 admin.initializeApp({credential:admin.credential.cert(loadSA(process.env.FIREBASE_SERVICE_ACCOUNT))});
 const db=admin.firestore(),hr=new Date().getHours(),offCache={};
@@ -28,6 +24,7 @@ function digestLines(items,hid,off){const now=new Date(),td=iso(now),wd=(now.get
   if(ok('bimbi'))items.filter(i=>i.m==='bimbi'&&secB(i)!=='vaccini'&&i.d===td).forEach(i=>L.push('🧒 '+(i.t||i.k||'')+(i.h?' alle '+i.h:'')+(i.who?' · '+i.who:'')));
   if(ok('comp'))items.filter(i=>i.m==='comp'&&i.d&&nextOcc(i.d)===td).forEach(i=>L.push('🎂 '+(i.t||'')));
   if(ok('menu')){const pr=items.find(i=>i.m==='menu'&&i.wk===wk&&i.day===wd&&i.meal==='Pranzo'),ce=items.find(i=>i.m==='menu'&&i.wk===wk&&i.day===wd&&i.meal==='Cena');if(pr||ce)L.push('🍽️ '+[pr&&'Pranzo: '+pr.t,ce&&'Cena: '+ce.t].filter(Boolean).join(' · '))}
+  if(ok('todo')){const T=items.filter(i=>i.m==='todo'&&!i.done&&(i.d||td)<=td).sort((a,b)=>(a.d||td).localeCompare(b.d||td)||(a.at||0)-(b.at||0));if(T.length){const late=T.filter(i=>(i.d||td)<td).length;L.push('✅ Da fare ('+T.length+(late?', di cui '+late+(late===1?' arretrata':' arretrate'):'')+'): '+T.slice(0,4).map(i=>i.t||'').join(', ')+(T.length>4?' e altre '+(T.length-4):''))}}
   const SC=[];items.forEach(i=>{if(i.done||!i.d)return;let mm=i.m,t=null;if(i.m==='vsc'){mm='veic';t='🚗 '+(veh[i.veh]?veh[i.veh]+' · ':'')+(i.k||'')}else if(i.m==='doc')t='🪪 '+(i.k||'')+(i.who?' · '+i.who:'');else if(i.m==='bimbi'&&secB(i)==='vaccini')t='💉 '+(i.t||'Vaccino');else if(STD[i.m])t=STD[i.m]+' '+(i.t||i.k||i.who||'');else if(i.m==='disp')t='🥫 '+(i.t||'');else if(i.m==='srec'){mm='spese';t='🔁 '+(i.t||'')}if(!t||!ok(mm))return;const n=days(i.d);if(n!==null&&n<=7)SC.push({n,t})});
   SC.sort((a,b)=>a.n-b.n);if(SC.length)L.push('⏳ In scadenza: '+SC.slice(0,4).map(x=>x.t+(x.n<0?' (scaduto)':x.n===0?' (oggi)':' ('+x.n+' g)')).join(', ')+(SC.length>4?' e altre '+(SC.length-4):''));
   return L}

@@ -15,6 +15,8 @@ service cloud.firestore {
       }
       match /items/{i} { allow read, write: if member(f) && (request.method == 'delete' || request.resource.size() < 200000); }
       match /cfg/{c}   { allow read, write: if member(f); }
+      match /receipts/{r} { allow read, write: if member(f) && (request.method == 'delete' || request.resource.size() < 1000000); }
+      match /tokens/{t}   { allow read, write: if member(f); }
     }
   }
 }

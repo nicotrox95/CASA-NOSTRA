@@ -1,1 +1,19 @@
-{"name":"Casa Nostra","short_name":"Casa Nostra","start_url":"./","display":"standalone","background_color":"#faf6f0","theme_color":"#d9622b","lang":"it","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}
+{
+  "id": "./",
+  "name": "Casa Nostra",
+  "short_name": "Casa Nostra",
+  "description": "L'hub di famiglia: liste, agenda, scadenze, ricette e cose da fare.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#faf6f0",
+  "theme_color": "#d9622b",
+  "lang": "it",
+  "categories": ["lifestyle", "productivity"],
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
