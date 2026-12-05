@@ -2,7 +2,10 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
     function member(f) { return request.auth != null && exists(/databases/$(db)/documents/families/$(f)/members/$(request.auth.uid)); }
-    match /users/{u} { allow read, write: if request.auth != null && request.auth.uid == u; }
+    match /users/{u} {
+      allow read, write: if request.auth != null && request.auth.uid == u;
+      match /cycle/{entry} { allow read, write: if request.auth != null && request.auth.uid == u; }
+    }
     match /families/{f} {
       allow get: if request.auth != null;
       allow list: if false;

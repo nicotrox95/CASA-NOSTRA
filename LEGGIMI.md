@@ -7,3 +7,10 @@
 6. Authentication → Impostazioni → Domini autorizzati: aggiungi il tuo dominio.
 7. Android: Chrome → Installa app. iOS: Safari → Condividi → Aggiungi a Home.
 Sicurezza consigliata: attiva Firebase App Check e un budget alert; non salvare numeri di documento o PIN nelle note.
+
+
+## Aggiornamento 38 — Ciclo mestruale e privacy
+- Scheda Ciclo mestruale con calendario, storico e stime indicative.
+- Dati personali salvati in `users/{uid}/cycle`, separati dai dati condivisi della famiglia.
+- Regole Firestore aggiornate per consentire l'accesso esclusivamente al proprietario.
+- Cache PWA aggiornata. Le stime non sono contraccezione né diagnosi.
